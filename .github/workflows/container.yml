@@ -1,0 +1,35 @@
+name: Publish container image
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and tag
+        run: |
+          docker build -f Containerfile -t pi-roam:local .
+          build=$(docker run --rm --entrypoint readlink pi-roam:local /opt/pi/install/current | xargs basename)
+          test -n "$build"
+          echo "build=$build" >> "$GITHUB_ENV"
+          docker tag pi-roam:local "ghcr.io/${GITHUB_REPOSITORY}:${build}"
+          docker tag pi-roam:local "ghcr.io/${GITHUB_REPOSITORY}:latest"
+      - name: Push
+        run: |
+          docker push "ghcr.io/${GITHUB_REPOSITORY}:${build}"
+          docker push "ghcr.io/${GITHUB_REPOSITORY}:latest"
